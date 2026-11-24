@@ -87,3 +87,27 @@ export const normalizeDateString = (dateStr: string | null | undefined): string 
 export const convertToApiFormat = (dateStr: string | null | undefined): string => {
   return formatDateToOldFormat(dateStr);
 };
+
+/**
+ * Ziua (dd-MM-yyyy) și ora curente la Bruxelles, unde are loc programarea — indiferent
+ * de fusul orar al dispozitivului. Aceeași regulă ca pe server pentru orele „Passé".
+ */
+export const brusselsNow = (): { date: string; hour: number } => {
+  try {
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Europe/Brussels",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      hourCycle: "h23",
+    }).formatToParts(new Date());
+    const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
+    const hour = Number(get("hour"));
+    if (!get("day") || isNaN(hour)) throw new Error("Intl unavailable");
+    return { date: `${get("day")}-${get("month")}-${get("year")}`, hour };
+  } catch {
+    const d = new Date();
+    return { date: formatDateToNewFormat(d), hour: d.getHours() };
+  }
+};

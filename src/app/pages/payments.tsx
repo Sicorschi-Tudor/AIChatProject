@@ -26,20 +26,24 @@ export default function PaymentsPage() {
 
   const {
     isLoading,
-    data = [],
+    data: rawData,
     isError,
     error,
     refetch,
+    dataUpdatedAt,
   } = useQuery({
     queryKey: ["payments"],
     queryFn: () => getData(),
     enabled: isLoggedIn,
+    // Lista se reîmprospătează singură cât timp pagina e deschisă: o programare
+    // modificată sau ștearsă de pe alt dispozitiv nu mai rămâne afișată greșit.
+    refetchInterval: 30000,
   });
 
   // Normalizează toate datele primite din backend
   const normalizedData = useMemo(() => {
-    return (data as Payment[]).map(normalizePayment);
-  }, [data]);
+    return ((rawData ?? []) as Payment[]).map(normalizePayment);
+  }, [rawData]);
 
   const handleLogin = () => {
     if (login === "esthetiquebasilix" && password === "Esba1103") {
@@ -79,7 +83,9 @@ export default function PaymentsPage() {
     );
   }
 
-  if (isLoading || isError) {
+  // Ecran de eroare doar dacă nu avem încă nicio listă. O eroare temporară la o
+  // reîmprospătare nu mai șterge pagina (și formularul în curs de completare).
+  if (isLoading || (isError && !rawData)) {
     return (
       <div className="flex items-center justify-center h-screen text-4xl font-bold">
         {isLoading
@@ -92,6 +98,14 @@ export default function PaymentsPage() {
   return (
     <div className="container mx-auto py-5 px-4">
       <PaymentForm data={normalizedData} onSubmitSuccess={() => refetch()} />
+      <p
+        role="status"
+        className={`mt-4 text-xs ${isError ? "text-amber-700" : "text-gray-500"}`}
+      >
+        {isError
+          ? "⚠ Liste non actualisée (serveur injoignable) — nouvel essai automatique…"
+          : `Liste actualisée à ${new Date(dataUpdatedAt).toLocaleTimeString("fr-BE")} (automatiquement toutes les 30 s)`}
+      </p>
       <DataTable columns={columns} data={normalizedData} onDataChange={() => refetch()} />
     </div>
   );
