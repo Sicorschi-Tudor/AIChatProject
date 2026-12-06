@@ -8,6 +8,7 @@ import { DataTable } from "../payments/data-table";
 import PaymentForm from "../payments/form";
 import { Payment } from "../payments/types";
 import { normalizeDateString } from "@/lib/dateUtils";
+import { isAdminLogin, isNailTechLogin } from "@/lib/login";
 
 /**
  * Normalizează un payment - convertește data în format nou
@@ -19,7 +20,10 @@ const normalizePayment = (payment: Payment): Payment => {
   };
 };
 
-export default function PaymentsPage() {
+// calendar="ongles": pagina „Ongles" — aceeași pagină, doar cu programările și
+// serviciile meșterului de unghii (intră și cu loginul ei).
+export default function PaymentsPage({ calendar }: { calendar?: "ongles" } = {}) {
+  const nails = calendar === "ongles";
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [login, setLogin] = useState("");
   const [password, setPassword] = useState("");
@@ -32,8 +36,8 @@ export default function PaymentsPage() {
     refetch,
     dataUpdatedAt,
   } = useQuery({
-    queryKey: ["payments"],
-    queryFn: () => getData(),
+    queryKey: ["payments", nails ? "ongles" : "all"],
+    queryFn: () => getData(nails ? "ongles" : "all"),
     enabled: isLoggedIn,
     // Lista se reîmprospătează singură cât timp pagina e deschisă: o programare
     // modificată sau ștearsă de pe alt dispozitiv nu mai rămâne afișată greșit.
@@ -46,7 +50,7 @@ export default function PaymentsPage() {
   }, [rawData]);
 
   const handleLogin = () => {
-    if (login === "esthetiquebasilix" && password === "Esba1103") {
+    if (isAdminLogin(login, password) || (nails && isNailTechLogin(login, password))) {
       setIsLoggedIn(true);
     } else {
       alert("nu ati introdus login sau parola corect");
@@ -97,7 +101,12 @@ export default function PaymentsPage() {
 
   return (
     <div className="container mx-auto py-5 px-4">
-      <PaymentForm data={normalizedData} onSubmitSuccess={() => refetch()} />
+      {nails && <h1 className="text-2xl font-bold mb-4 text-center">Ongles – Manucure</h1>}
+      <PaymentForm
+        data={normalizedData}
+        onSubmitSuccess={() => refetch()}
+        onlyCalendar={nails ? "ongles" : undefined}
+      />
       <p
         role="status"
         className={`mt-4 text-xs ${isError ? "text-amber-700" : "text-gray-500"}`}
@@ -106,7 +115,12 @@ export default function PaymentsPage() {
           ? "⚠ Liste non actualisée (serveur injoignable) — nouvel essai automatique…"
           : `Liste actualisée à ${new Date(dataUpdatedAt).toLocaleTimeString("fr-BE")} (automatiquement toutes les 30 s)`}
       </p>
-      <DataTable columns={columns} data={normalizedData} onDataChange={() => refetch()} />
+      <DataTable
+        columns={nails ? columns.filter((c) => c.id !== "calendar") : columns}
+        data={normalizedData}
+        onDataChange={() => refetch()}
+        onlyCalendar={nails ? "ongles" : undefined}
+      />
     </div>
   );
 }

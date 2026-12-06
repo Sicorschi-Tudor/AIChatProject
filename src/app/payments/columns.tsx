@@ -4,6 +4,7 @@ import { ColumnDef } from "@tanstack/react-table";
 import { ArrowUpDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Payment } from "./types";
+import { timeLabel } from "@/lib/ongles";
 
 export const columns: ColumnDef<Payment>[] = [
   {
@@ -37,6 +38,17 @@ export const columns: ColumnDef<Payment>[] = [
     header: "Service",
   },
   {
+    id: "calendar",
+    header: "Spécialiste",
+    accessorFn: (row) => (row.calendar === "ongles" ? "Ongles" : "Esthétique"),
+    cell: ({ row }) =>
+      row.original.calendar === "ongles" ? (
+        <span className="rounded bg-pink-100 px-2 py-0.5 text-xs font-semibold text-pink-800">Ongles</span>
+      ) : (
+        <span className="rounded bg-slate-100 px-2 py-0.5 text-xs text-slate-700">Esthétique</span>
+      ),
+  },
+  {
     accessorKey: "data",
     header: ({ column }) => {
       return (
@@ -54,6 +66,8 @@ export const columns: ColumnDef<Payment>[] = [
   {
     accessorKey: "time",
     header: "Time",
+    // Manichiură: intervalul „14h15 – 15h20"; estetică: ora simplă, ca înainte.
+    cell: ({ row }) => timeLabel(row.original),
   },
   {
     id: "update",

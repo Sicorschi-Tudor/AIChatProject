@@ -13,6 +13,18 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { parseDateFromString, formatDateToNewFormat, formatDateToOldFormat, brusselsNow } from "@/lib/dateUtils";
 import { API_BASE } from "../preturi/api";
+import {
+  NAIL_SERVICE_LIST,
+  calendarOfService,
+  Calendar,
+  nailDuration,
+  nailInterval,
+  intervalsOverlap,
+  nailFreeStarts,
+  timeLabel,
+  brusselsMinuteFor,
+  isNailClosedDay,
+} from "@/lib/ongles";
 
 const ADMIN_EMAIL = "voicugeorgiana88@gmail.com";
 // Cât de des se reîmprospătează disponibilitățile cât timp formularul e deschis.
@@ -105,6 +117,8 @@ function badRequestMessage(msg = ""): string {
     return `Valeur invalide : ${f}.`;
   }
   if (/invalid (date|time)/i.test(msg)) return "Date ou heure invalide.";
+  if (/another calendar/i.test(msg))
+    return "Ce service est chez un autre spécialiste : supprimez ce rendez-vous et créez-en un nouveau.";
   return "Certaines informations sont invalides.";
 }
 
@@ -186,14 +200,20 @@ interface PaymentFormProps {
   data?: Payment[];
   initialData?: Payment;
   onSubmitSuccess?: (result?: BookingResult) => void;
+  // Pagina „Ongles": doar serviciile meșterului de unghii.
+  onlyCalendar?: Calendar;
 }
 
 export default function PaymentForm({
   data = [],
   initialData,
   onSubmitSuccess,
+  onlyCalendar,
 }: PaymentFormProps) {
   const [reservedDates, setReservedDates] = useState<Payment[]>(data);
+  // Calendarul (meșterul) pentru care sunt orele din `reservedDates`: estetică sau unghii.
+  const [reservedFor, setReservedFor] = useState<Calendar | null>(null);
+  const reservedForRef = useRef<Calendar | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitStatus, setSubmitStatus] = useState<SubmitStatus>({ kind: "idle" });
   // Starea backend-ului: "unknown" = se verifică, "loading" = nu răspunde (cold-start Render), "ready" = ok.
@@ -209,6 +229,7 @@ export default function PaymentForm({
   const replaceConfirmedRef = useRef(false);
   const statusRef = useRef<HTMLDivElement | null>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const getValuesRef = useRef<() => Partial<FormData>>(() => ({}));
 
   const {
     register,
@@ -233,6 +254,9 @@ export default function PaymentForm({
       : EMPTY,
   });
 
+  // Valorile curente ale formularului, pentru cererile pornite din efecte.
+  getValuesRef.current = getValues;
+
   // Populează forma când se deschide modal-ul de editare
   useEffect(() => {
     if (initialData) {
@@ -246,13 +270,17 @@ export default function PaymentForm({
   // răspuns vechi care sosește după unul mai nou e ignorat (nu suprascrie datele).
   const fetchReservations = useCallback(async (): Promise<Payment[] | null> => {
     const seq = ++reqSeq.current;
+    // Orele sunt ale meșterului serviciului ales (unghii sau estetică).
+    const calendar = calendarOfService(getValuesRef.current().service);
     try {
       const res = await axios.get<Payment[]>(`${API_BASE}/tasks/get`, {
         timeout: 12000,
-        params: { _t: Date.now() },
+        params: calendar === "ongles" ? { calendar, _t: Date.now() } : { _t: Date.now() },
       });
       if (seq > appliedSeq.current) {
         appliedSeq.current = seq;
+        reservedForRef.current = calendar;
+        setReservedFor(calendar);
         setReservedDates(res.data);
         setLastSync(new Date());
         setSyncError(false);
@@ -325,9 +353,19 @@ export default function PaymentForm({
   }, [fetchReservations]);
 
   // Cine ocupă un slot (exceptând chiar rezervarea care se editează)
+  // Manichiură: cine ocupă o parte din intervalul [ora, ora + durata serviciului).
   const findHolder = useCallback(
-    (list: Payment[], dateStr: string, time: string): Payment | null =>
-      list.find((r) => sameDay(r.data, dateStr) && r.time === time && !sameId(r._id, editingId)) ?? null,
+    (list: Payment[], dateStr: string, time: string, service?: string): Payment | null => {
+      if (nailDuration(service)) {
+        const mine = nailInterval({ time, service });
+        return (
+          list.find(
+            (r) => sameDay(r.data, dateStr) && !sameId(r._id, editingId) && intervalsOverlap(nailInterval(r), mine)
+          ) ?? null
+        );
+      }
+      return list.find((r) => sameDay(r.data, dateStr) && r.time === time && !sameId(r._id, editingId)) ?? null;
+    },
     [editingId]
   );
 
@@ -339,10 +377,12 @@ export default function PaymentForm({
     const values = getValues();
     const { time, data: d } = values;
     if (!time || !d) return;
-    const holder = findHolder(reservedDates, d, time);
+    // Lista sosită e a altui meșter (serviciul tocmai s-a schimbat) → nu tragem concluzii.
+    if (reservedForRef.current !== calendarOfService(values.service)) return;
+    const holder = findHolder(reservedDates, d, time, values.service);
     if (holder && !isSameClient(holder, values)) {
       setValue("time", "");
-      setSubmitStatus({ kind: "taken", slot: `${formatDateToNewFormat(d)} à ${time}`, holder });
+      setSubmitStatus({ kind: "taken", slot: `${formatDateToNewFormat(d)} à ${timeLabel(values)}`, holder });
     }
   }, [reservedDates, findHolder, getValues, setValue]);
 
@@ -431,6 +471,51 @@ export default function PaymentForm({
     return d.getTime() >= jan6.getTime();
   };
 
+  // Orele afișate sunt ale meșterului serviciului ales (după ce au sosit de la server).
+  const hoursReady = reservedFor === calendarOfService(selectedService);
+  // La editare: calendarul programării (nu poate fi mutată la alt meșter).
+  const editingCalendar: Calendar | null = initialData ? calendarOfService(initialData.service) : null;
+
+  // MANICHIURĂ: începuturile libere pentru serviciul ales (durata lui încape fără
+  // suprapunere, sfârșit până la 19h00) și programările meșterului din ziua aleasă.
+  const selectedNailDuration = nailDuration(selectedService);
+  const nailDay =
+    selectedNailDuration && selectedDate && hoursReady
+      ? reservedDates
+          .filter((r) => sameDay(r.data, selectedDate) && !sameId(r._id, editingId))
+          .sort((a, b) => (nailInterval(a)?.start ?? 0) - (nailInterval(b)?.start ?? 0))
+      : [];
+  const nailStarts =
+    selectedNailDuration && selectedDate && hoursReady && !isNailClosedDay(selectedDate)
+      ? nailFreeStarts(nailDay, selectedNailDuration, {
+          dayStart: isOnOrAfterJanuary6_2026(selectedDate) ? 12 * 60 : 10 * 60,
+          notBefore: brusselsMinuteFor(selectedDate),
+        })
+      : [];
+  // La editare, ora actuală a programării rămâne în listă (ca valoarea să nu dispară),
+  // dacă tot încape fără suprapunere.
+  const currentTime = watch("time");
+  if (
+    selectedNailDuration &&
+    hoursReady &&
+    initialData &&
+    currentTime &&
+    sameDay(initialData.data, selectedDate) &&
+    !nailStarts.includes(currentTime) &&
+    !findHolder(reservedDates, selectedDate, currentTime, selectedService)
+  ) {
+    nailStarts.push(currentTime);
+    nailStarts.sort();
+  }
+  // Opțiunile de manichiură apar abia după ce sosesc programările; selectul (necontrolat)
+  // pierde între timp ora deja aleasă (ex. la editare) → o readucem când apare în listă.
+  const nailStartsKey = nailStarts.join(",");
+  useEffect(() => {
+    if (!selectedNailDuration) return;
+    const t = getValues("time");
+    if (t && nailStartsKey.split(",").includes(t)) setValue("time", t);
+  }, [selectedNailDuration, nailStartsKey, getValues, setValue]);
+
   // ---- Submit ----
   const onSubmit = async (formData: FormData) => {
     if (submittingRef.current) return; // protecție la dublu-click
@@ -447,12 +532,12 @@ export default function PaymentForm({
     submittingRef.current = true;
     setIsSubmitting(true);
     setSubmitStatus({ kind: "idle" });
-    const slot = `${formatDateToNewFormat(formData.data)} à ${formData.time}`;
+    const slot = `${formatDateToNewFormat(formData.data)} à ${timeLabel(formData)}`;
 
     try {
       // Verificare finală cu date proaspete, chiar înainte de salvare.
       const fresh = await fetchReservations();
-      const freshHolder = fresh ? findHolder(fresh, formData.data, formData.time) : null;
+      const freshHolder = fresh ? findHolder(fresh, formData.data, formData.time, formData.service) : null;
       // Ocupat de ALTĂ clientă → oprim. Aceeași rezervare (reîncercare) merge mai
       // departe: serverul răspunde „deja înregistrat", fără dublură și fără email nou.
       if (freshHolder && !isSameClient(freshHolder, formData)) {
@@ -463,7 +548,11 @@ export default function PaymentForm({
 
       // Backend-ul validează, blochează slotul, scrie, RECITEȘTE din DB și abia
       // apoi trimite emailul — atât la creare cât și la editare.
-      const payload = { ...formData, data: formatDateToOldFormat(formData.data) };
+      const payload = {
+        ...formData,
+        data: formatDateToOldFormat(formData.data),
+        calendar: calendarOfService(formData.service), // backend-ul verifică potrivirea cu serviciul
+      };
       const config = { params: { source: "admin-panel" }, timeout: 45000 };
       const res = editingId
         ? await axios.put<BookingResult>(`${API_BASE}/tasks/${String(editingId)}`, payload, config)
@@ -518,7 +607,7 @@ export default function PaymentForm({
         setSubmitStatus({
           kind: "taken",
           slot,
-          holder: fresh ? findHolder(fresh, formData.data, formData.time) : null,
+          holder: fresh ? findHolder(fresh, formData.data, formData.time, formData.service) : null,
         });
       } else if (status === 400) {
         setSubmitStatus({ kind: "invalid", message: badRequestMessage(err.response?.data?.error) });
@@ -684,11 +773,25 @@ export default function PaymentForm({
           }}
         >
           <option value="">Sélectionner le service</option>
-          {services.map((service) => (
-            <option key={service} value={service}>
-              {service}
-            </option>
-          ))}
+          {/* La editare, programarea rămâne la meșterul ei (celălalt grup e dezactivat). */}
+          {onlyCalendar !== "ongles" && (
+            <optgroup label="Soins esthétiques">
+              {services.map((service) => (
+                <option key={service} value={service} disabled={editingCalendar === "ongles"}>
+                  {service}
+                </option>
+              ))}
+            </optgroup>
+          )}
+          {onlyCalendar !== "esthetique" && (
+            <optgroup label="Manucure & Onglerie">
+              {NAIL_SERVICE_LIST.map(({ service, duration }) => (
+                <option key={service} value={service} disabled={editingCalendar === "esthetique"}>
+                  {service} ({duration} min)
+                </option>
+              ))}
+            </optgroup>
+          )}
         </select>
         {errors.service && <span className="text-red-500">{errors.service.message}</span>}
 
@@ -701,7 +804,8 @@ export default function PaymentForm({
         <DatePicker
           locale="fr"
           selected={parseDateFromString(selectedDate)}
-          filterDate={isWeekday}
+          // Manichiura: fără zilele în care meșterul nu lucrează (miercuri + concedii).
+          filterDate={(d: Date) => isWeekday(d) && !(nailDuration(selectedService) && isNailClosedDay(d))}
           minDate={new Date()}
           maxDate={addMonths(new Date(), 2)}
           excludeDates={[
@@ -737,7 +841,7 @@ export default function PaymentForm({
         <select
           {...register("time")}
           className="form-control"
-          disabled={serverStatus !== "ready" || !selectedDate || !selectedService}
+          disabled={serverStatus !== "ready" || !selectedDate || !selectedService || !hoursReady}
           // Ouvrir la liste des heures → rafraîchir tout de suite les réservations.
           onFocus={() => fetchReservations()}
           onMouseDown={() => fetchReservations()}
@@ -748,8 +852,20 @@ export default function PaymentForm({
             fetchReservations();
           }}
         >
-          <option value="">{selectedService && serverStatus !== "ready" ? "Chargement…" : "Heure"}</option>
-          {times
+          <option value="">{selectedService && (serverStatus !== "ready" || !hoursReady) ? "Chargement…" : "Heure"}</option>
+          {selectedNailDuration ? (
+            nailStarts.length > 0 ? (
+              nailStarts.map((t) => (
+                <option key={t} value={t}>
+                  {timeLabel({ time: t, service: selectedService })}
+                </option>
+              ))
+            ) : selectedDate && hoursReady ? (
+              <option value="" disabled>
+                {isNailClosedDay(selectedDate) ? "Fermé (manucure)" : "Aucun créneau disponible ce jour"}
+              </option>
+            ) : null
+          ) : times
             .filter((time) => {
               // Ca pe site: de la 6 ianuarie 2026 ascundem complet orele 10h00 și 11h00
               if (isOnOrAfterJanuary6_2026(selectedDate)) {
@@ -773,6 +889,12 @@ export default function PaymentForm({
             })}
         </select>
         {errors.time && <span className="text-red-500">{errors.time.message}</span>}
+        {selectedNailDuration && nailDay.length > 0 && (
+          <small style={{ color: "#6b7280", margin: "-4px 0 10px" }}>
+            Déjà réservé ce jour (manucure) :{" "}
+            {nailDay.map((r) => `${timeLabel(r)} (${personName(r)})`).join(", ")}
+          </small>
+        )}
 
         {serverStatus === "ready" && (
           <small style={{ color: syncError ? "#b45309" : "#6b7280", margin: "-4px 0 10px" }}>

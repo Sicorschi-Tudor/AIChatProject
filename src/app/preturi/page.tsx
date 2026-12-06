@@ -17,6 +17,7 @@ import {
   type OfferConfig,
   type PriceItem,
 } from "./api";
+import { NAIL_PRICE_SERVICES } from "@/lib/ongles";
 
 const EMPTY_OFFER: OfferConfig = {
   visible: false,
@@ -47,6 +48,8 @@ const SERVICES: { serviceId: string; name: string }[] = [
   { serviceId: "raffermissement-corporel", name: "Remodelage Corporel" },
   { serviceId: "hifu-raffermissement", name: "Raffermissement Corporel par HIFU" },
   { serviceId: "nos-produits", name: "Nos produits" },
+  // Serviciile meșterului de unghii (secțiunea „Ongles" de pe site).
+  ...NAIL_PRICE_SERVICES,
 ];
 
 // Layout responsive al unei linii de preț: pe ecrane mari (lg+) = grid tip tabel
@@ -164,6 +167,10 @@ export default function PreturiPage() {
       const key = row.serviceId || "";
       if (!map.has(key)) map.set(key, { serviceId: key, items: [] });
       map.get(key)!.items.push({ row, idx });
+    });
+    // Serviciile de unghii apar și fără niciun preț încă, ca să li se poată adăuga rânduri.
+    NAIL_PRICE_SERVICES.forEach((s) => {
+      if (!map.has(s.serviceId)) map.set(s.serviceId, { serviceId: s.serviceId, items: [] });
     });
     return Array.from(map.values()).sort(
       (a, b) =>

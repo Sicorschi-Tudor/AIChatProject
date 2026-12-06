@@ -17,6 +17,11 @@ export default function Navbar() {
             Prix &amp; Offres
           </Link>
         </li>
+        <li>
+          <Link href="/ongles" className="hover:underline">
+            Ongles
+          </Link>
+        </li>
       </ul>
     </nav>
   );

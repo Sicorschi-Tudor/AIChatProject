@@ -23,6 +23,7 @@ import {
 import { DataTableProps, Payment } from "./types";
 import { useState, useEffect } from "react";
 import PaymentForm, { BookingResult, ReplacedClient, isNewApi } from "./form";
+import type { Calendar } from "@/lib/ongles";
 import axios, { AxiosError } from "axios";
 import DatePicker from "react-datepicker";
 import { addMonths } from "date-fns";
@@ -79,12 +80,14 @@ const globalFilterFn = (row: { getValue: (columnId: string) => unknown }, column
 
 interface ExtendedDataTableProps<TData, TValue> extends DataTableProps<TData, TValue> {
   onDataChange: () => void;
+  onlyCalendar?: Calendar; // pagina „Ongles": la editare, doar serviciile de unghii
 }
 
 export function DataTable<TData, TValue>({
   columns,
   data = [],
   onDataChange,
+  onlyCalendar,
 }: ExtendedDataTableProps<TData, TValue>) {
   const [sorting, setSorting] = useState<SortingState>([]);
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
@@ -369,6 +372,7 @@ export function DataTable<TData, TValue>({
                 data={data as Payment[]}
                 initialData={selectedPayment}
                 onSubmitSuccess={handleUpdateSuccess}
+                onlyCalendar={onlyCalendar}
               />
               <Button
                 onClick={() => {

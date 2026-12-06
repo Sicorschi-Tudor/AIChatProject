@@ -11,6 +11,8 @@ export type Payment = {
     service: string;
     data: string;
     time: string;
+    calendar?: "esthetique" | "ongles"; // lipsă = estetică
+    duration?: number; // minute, doar la manichiură
 };
 
 export interface DataTableProps<TData, TValue> {
