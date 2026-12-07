@@ -8,6 +8,7 @@ import { DataTable } from "../payments/data-table";
 import PaymentForm from "../payments/form";
 import { Payment } from "../payments/types";
 import { normalizeDateString } from "@/lib/dateUtils";
+import type { Calendar } from "@/lib/ongles";
 
 /**
  * Normalizează un payment - convertește data în format nou
@@ -19,10 +20,16 @@ const normalizePayment = (payment: Payment): Payment => {
   };
 };
 
-// calendar="ongles": pagina „Ongles" — aceeași pagină, doar cu programările și
-// serviciile meșterului de unghii. Loginul e comun pentru tot panoul (AuthGate).
-export default function PaymentsPage({ calendar }: { calendar?: "ongles" } = {}) {
-  const nails = calendar === "ongles";
+// Fiecare pagină arată un singur calendar, fără amestec:
+//   calendar="esthetique" → „Réservations" (doar estetica, ca înainte de unghii);
+//   calendar="ongles"     → „Ongles" (doar programările și serviciile meșterului de unghii).
+// Loginul e comun pentru tot panoul (AuthGate).
+const TITLES: Record<Calendar, string> = {
+  esthetique: "Réservations – Esthétique",
+  ongles: "Ongles – Manucure",
+};
+
+export default function PaymentsPage({ calendar }: { calendar: Calendar }) {
 
   const {
     isLoading,
@@ -32,8 +39,8 @@ export default function PaymentsPage({ calendar }: { calendar?: "ongles" } = {})
     refetch,
     dataUpdatedAt,
   } = useQuery({
-    queryKey: ["payments", nails ? "ongles" : "all"],
-    queryFn: () => getData(nails ? "ongles" : "all"),
+    queryKey: ["payments", calendar],
+    queryFn: () => getData(calendar),
     // Lista se reîmprospătează singură cât timp pagina e deschisă: o programare
     // modificată sau ștearsă de pe alt dispozitiv nu mai rămâne afișată greșit.
     refetchInterval: 30000,
@@ -58,11 +65,11 @@ export default function PaymentsPage({ calendar }: { calendar?: "ongles" } = {})
 
   return (
     <div className="container mx-auto py-5 px-4">
-      {nails && <h1 className="text-2xl font-bold mb-4 text-center">Ongles – Manucure</h1>}
+      <h1 className="text-2xl font-bold mb-4 text-center">{TITLES[calendar]}</h1>
       <PaymentForm
         data={normalizedData}
         onSubmitSuccess={() => refetch()}
-        onlyCalendar={nails ? "ongles" : undefined}
+        onlyCalendar={calendar}
       />
       <p
         role="status"
@@ -73,10 +80,10 @@ export default function PaymentsPage({ calendar }: { calendar?: "ongles" } = {})
           : `Liste actualisée à ${new Date(dataUpdatedAt).toLocaleTimeString("fr-BE")} (automatiquement toutes les 30 s)`}
       </p>
       <DataTable
-        columns={nails ? columns.filter((c) => c.id !== "calendar") : columns}
+        columns={columns.filter((c) => c.id !== "calendar")}
         data={normalizedData}
         onDataChange={() => refetch()}
-        onlyCalendar={nails ? "ongles" : undefined}
+        onlyCalendar={calendar}
       />
     </div>
   );

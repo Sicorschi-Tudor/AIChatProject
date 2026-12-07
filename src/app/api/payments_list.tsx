@@ -1,10 +1,11 @@
 import { Payment } from "../payments/types";
 import { parseDateFromString, formatDateToOldFormat } from "@/lib/dateUtils";
 import { API_BASE } from "../preturi/api";
+import type { Calendar } from "@/lib/ongles";
 
-export async function getData(calendar: "all" | "ongles" = "all"): Promise<Payment[]> {
+export async function getData(calendar: Calendar): Promise<Payment[]> {
   // Mereu date proaspete (fără cache) — lista e folosită și pentru disponibilități.
-  // „all": estetică + unghii (fiecare cu „calendar"); „ongles": doar unghiile.
+  // „esthetique": doar estetica (pagina Réservations); „ongles": doar unghiile.
   const response = await fetch(`${API_BASE}/tasks/get?calendar=${calendar}&_t=${Date.now()}`, {
     cache: "no-store",
   });
