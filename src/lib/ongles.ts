@@ -8,7 +8,7 @@ export type Calendar = "esthetique" | "ongles";
 export const NAIL_SERVICE_LIST: { service: string; duration: number }[] = [
   { service: "Manucure simple", duration: 30 },
   { service: "Pose de vernis semi-permanent", duration: 60 },
-  { service: "Pose complète avec capsules (tips)", duration: 65 },
+  { service: "Pose complète avec capsules (tips)", duration: 60 },
   { service: "Pose complète Pop-it – Taille courte", duration: 120 },
   { service: "Pose complète Pop-it – Taille moyenne", duration: 150 },
   { service: "Pose complète Pop-it – Taille longue", duration: 180 },
