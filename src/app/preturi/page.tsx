@@ -80,22 +80,9 @@ export default function PreturiPage() {
     _dirty: true,
   });
 
-  // ---- Login ----
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
-  const [login, setLogin] = useState("");
-  const [password, setPassword] = useState("");
-  const handleLogin = () => {
-    if (login === "esthetiquebasilix" && password === "Esba1103") {
-      setIsLoggedIn(true);
-    } else {
-      alert(t("login_error"));
-    }
-  };
-
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
     queryKey: ["preturi"],
     queryFn: getConfig,
-    enabled: isLoggedIn,
   });
 
   // ---- State local editabil ----
@@ -291,39 +278,6 @@ export default function PreturiPage() {
   );
 
   // ---- Render ----
-  if (!isLoggedIn) {
-    return (
-      <div className="fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center z-50">
-        <div className="bg-white p-6 rounded-lg shadow-lg w-full max-w-md">
-          <div className="flex justify-between items-center mb-4">
-            <h2 className="text-2xl font-bold">{t("login_title")}</h2>
-            <LangSwitcher />
-          </div>
-          <input
-            type="text"
-            placeholder={t("login_ph")}
-            value={login}
-            onChange={(e) => setLogin(e.target.value)}
-            className="w-full p-2 mb-4 border rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
-          <input
-            type="password"
-            placeholder={t("password_ph")}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="w-full p-2 mb-4 border rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
-          <button
-            onClick={handleLogin}
-            className="w-full bg-blue-500 text-white p-2 rounded hover:bg-blue-600 transition"
-          >
-            {t("login_button")}
-          </button>
-        </div>
-      </div>
-    );
-  }
-
   return (
     <>
       <Navbar />

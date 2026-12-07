@@ -270,8 +270,10 @@ export default function PaymentForm({
   // răspuns vechi care sosește după unul mai nou e ignorat (nu suprascrie datele).
   const fetchReservations = useCallback(async (): Promise<Payment[] | null> => {
     const seq = ++reqSeq.current;
-    // Orele sunt ale meșterului serviciului ales (unghii sau estetică).
-    const calendar = calendarOfService(getValuesRef.current().service);
+    // Orele sunt ale meșterului serviciului ales (unghii sau estetică). Fără serviciu
+    // ales, pe pagina „Ongles" cerem tot calendarul de unghii (nu și estetica).
+    const service = getValuesRef.current().service;
+    const calendar = !service && onlyCalendar ? onlyCalendar : calendarOfService(service);
     try {
       const res = await axios.get<Payment[]>(`${API_BASE}/tasks/get`, {
         timeout: 12000,
@@ -297,7 +299,7 @@ export default function PaymentForm({
       }
       return null;
     }
-  }, []);
+  }, [onlyCalendar]);
 
   const selectedDate = watch("data");
   const selectedService = watch("service");
