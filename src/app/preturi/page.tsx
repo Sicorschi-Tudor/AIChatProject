@@ -10,6 +10,7 @@ import {
   getConfig,
   saveOffer,
   saveLabel,
+  saveVisibility,
   createPrice,
   updatePrice,
   deletePrice,
@@ -155,8 +156,9 @@ export default function PreturiPage() {
       if (!map.has(key)) map.set(key, { serviceId: key, items: [] });
       map.get(key)!.items.push({ row, idx });
     });
-    // Serviciile de unghii apar și fără niciun preț încă, ca să li se poată adăuga rânduri.
-    NAIL_PRICE_SERVICES.forEach((s) => {
+    // Toate serviciile site-ului apar (și fără prețuri), ca să li se poată adăuga rânduri
+    // sau ca să poată fi ascunse pe site.
+    SERVICES.forEach((s) => {
       if (!map.has(s.serviceId)) map.set(s.serviceId, { serviceId: s.serviceId, items: [] });
     });
     return Array.from(map.values()).sort(
@@ -242,6 +244,24 @@ export default function PreturiPage() {
       flash(t("flash_label_saved"));
     } catch {
       flash(t("flash_label_error"));
+    }
+  };
+
+  // ---- Vizibilitate pe site (ascunde / reafișează un serviciu) ----
+  const hiddenSet = useMemo(() => new Set(data?.hiddenServices || []), [data]);
+  const [visBusy, setVisBusy] = useState<string | null>(null);
+  const onToggleHidden = async (serviceId: string, hide: boolean) => {
+    const name = serviceName(serviceId);
+    if (hide && !confirm(t("confirm_hide", { name }))) return;
+    try {
+      setVisBusy(serviceId);
+      await saveVisibility(serviceId, hide, name);
+      await refetch();
+      flash(t(hide ? "flash_hidden" : "flash_shown", { name }));
+    } catch {
+      flash(t("flash_visibility_error"));
+    } finally {
+      setVisBusy(null);
     }
   };
 
@@ -405,11 +425,31 @@ export default function PreturiPage() {
 
               {groups.map((g) => (
                 <div key={g.serviceId} className="mb-8">
-                  <h3 className="font-semibold text-gray-800 border-b pb-1 mb-2">
-                    {serviceName(g.serviceId)}{" "}
-                    <span className="text-xs font-normal text-gray-400">
-                      ({g.serviceId})
+                  <h3 className="font-semibold text-gray-800 border-b pb-1 mb-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className={hiddenSet.has(g.serviceId) ? "text-gray-400 line-through" : ""}>
+                      {serviceName(g.serviceId)}
                     </span>
+                    <span className="text-xs font-normal text-gray-400">({g.serviceId})</span>
+                    {hiddenSet.has(g.serviceId) && (
+                      <span className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded px-1.5 py-0.5">
+                        {t("hidden_badge")}
+                      </span>
+                    )}
+                    {g.serviceId && (
+                      <label
+                        className="ml-auto flex items-center gap-1.5 text-sm font-normal text-gray-700 cursor-pointer"
+                        title={t("hide_hint")}
+                      >
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4"
+                          checked={hiddenSet.has(g.serviceId)}
+                          disabled={visBusy === g.serviceId}
+                          onChange={(e) => onToggleHidden(g.serviceId, e.target.checked)}
+                        />
+                        {t("hide_on_site")}
+                      </label>
+                    )}
                   </h3>
                   <div className="flex items-center gap-2 mb-3 flex-wrap">
                     <label className="text-sm text-gray-600 whitespace-nowrap">

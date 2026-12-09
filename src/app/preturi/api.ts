@@ -42,6 +42,7 @@ export type PreturiConfig = {
   offer: OfferConfig | null;
   prices: PriceItem[];
   serviceLabels?: ServiceLabel[];
+  hiddenServices?: string[]; // serviciile ascunse pe site-ul clienților (id-uri)
 };
 
 export async function getConfig(): Promise<PreturiConfig> {
@@ -64,6 +65,16 @@ export async function saveLabel(
     promoLabel,
     group,
   });
+  return res.data;
+}
+
+// Ascunde / reafișează un serviciu pe site-ul clienților (programările rămân în admin).
+export async function saveVisibility(
+  serviceId: string,
+  hidden: boolean,
+  group?: string
+): Promise<{ serviceId: string; hidden: boolean }> {
+  const res = await axios.put(`${API_BASE}/preturi/visibility`, { serviceId, hidden, group });
   return res.data;
 }
 
