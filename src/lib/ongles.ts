@@ -115,6 +115,11 @@ export function brusselsMinuteFor(dateStr: string): number {
   }
 }
 
+// Perioade în care miercurile SUNT disponibile (excepție de la „miercurea nu lucrează"),
+// cerută de salon: decembrie 2026. Din ianuarie 2027 miercurile sunt din nou închise.
+// Aceeași listă e în backend (utils/calendars.js) și în cealaltă aplicație.
+export const NAIL_OPEN_WEDNESDAYS: [string, string][] = [["2026-12-01", "2026-12-31"]];
+
 // ---- Zilele în care meșterul de manichiură NU lucrează (doar programările la unghii) ----
 // În fiecare miercuri + perioadele de mai jos (inclusiv capetele). Estetica nu e afectată.
 // Aceeași listă e în backend (utils/calendars.js) și în pe site (src/utils/ongles.ts).
@@ -136,6 +141,6 @@ export function isNailClosedDay(date: Date | string | null | undefined): boolean
   }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return false;
   const [y, mo, d] = iso.split("-").map(Number);
-  if (new Date(y, mo - 1, d).getDay() === 3) return true; // miercuri
+  if (new Date(y, mo - 1, d).getDay() === 3 && !NAIL_OPEN_WEDNESDAYS.some(([from, to]) => iso >= from && iso <= to)) return true; // miercuri (în afară de excepții)
   return NAIL_CLOSED_RANGES.some(([from, to]) => iso >= from && iso <= to);
 }
